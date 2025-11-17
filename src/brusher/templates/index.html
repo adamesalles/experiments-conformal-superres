@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Image Comparison Tool</title>
+    <style>
+        #container {
+            position: relative;
+            width: 2048px;
+            height: 2048px;
+        }
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 2048px;
+            height: 2048px;
+        }
+        #originalCanvas, #generatedCanvas {
+            z-index: 1;
+        }
+        #maskCanvas {
+            z-index: 2;
+            pointer-events: auto;
+        }
+    </style>
+</head>
+<body>
+    <h1>Image Comparison Tool</h1>
+    <p>Current image pair: <span id="currentPair"></span>, showing <span id="currentImage">original</span> image</p>
+    <div id="container">
+        <canvas id="originalCanvas" width="2048" height="2048"></canvas>
+        <canvas id="generatedCanvas" width="2048" height="2048" style="display: none;"></canvas>
+        <canvas id="maskCanvas" width="2048" height="2048"></canvas>
+    </div>
+    <button onclick="toggleImage()">Toggle Image (T)</button>
+    <button onclick="clearMask()">Clear Mask</button>
+    <button onclick="saveMask()">Save Mask and Next</button>
+    <button onclick="skipImage()">Skip Image</button>
+    <script>
+        const originalCanvas = document.getElementById('originalCanvas');
+        const originalCtx = originalCanvas.getContext('2d');
+
+        const generatedCanvas = document.getElementById('generatedCanvas');
+        const generatedCtx = generatedCanvas.getContext('2d');
+
+        const maskCanvas = document.getElementById('maskCanvas');
+        const maskCtx = maskCanvas.getContext('2d');
+
+        const currentPair = document.getElementById('currentPair');
+        const currentImage = document.getElementById('currentImage');
+
+        let isDrawing = false;
+        let currentIndex = 49;
+        let currentPaths = { original: '', generated: '' };
+
+        // Load the next pair of images
+        async function loadNextPair() {
+            const response = await fetch('/get-next-pair', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ current_index: currentIndex })
+            });
+            const data = await response.json();
+            if (data.status === "finished") {
+                alert("All images processed!");
+                return;
+            }
+            currentPair.textContent = data.index
+            currentIndex = data.index;
+            currentPaths = {
+                original: data.original,
+                generated: data.generated
+            };
+
+            // Load and crop the original image
+            const originalImg = new Image();
+            originalImg.onload = () => {
+                originalCtx.clearRect(0, 0, originalCanvas.width, originalCanvas.height);
+                originalCtx.drawImage(originalImg, 0, 0, 2048, 2048, 0, 0, 2048, 2048);
+            };
+            originalImg.src = `/original/${data.original}`;
+
+            // Load the generated image
+            const generatedImg = new Image();
+            generatedImg.onload = () => {
+                generatedCtx.clearRect(0, 0, generatedCanvas.width, generatedCanvas.height);
+                generatedCtx.drawImage(generatedImg, 0, 0, 2048, 2048, 0, 0, 2048, 2048);
+            };
+            generatedImg.src = `/generated/${data.generated}`;
+
+            // Clear the mask
+            maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+            maskCtx.globalAlpha = 0.5;
+            maskCtx.fillStyle = 'red';
+        }
+
+        // Toggle between original and generated images
+        function toggleImage() {
+            if (originalCanvas.style.display === 'none') {
+                originalCanvas.style.display = 'block';
+                generatedCanvas.style.display = 'none';
+                currentImage.textContent = 'original';
+            } else {
+                originalCanvas.style.display = 'none';
+                generatedCanvas.style.display = 'block';
+                currentImage.textContent = 'generated';
+            }
+        }
+
+        // Enable brushing with continuous drawing
+        maskCanvas.addEventListener('mousedown', (e) => {
+            isDrawing = true;
+            draw(e);
+        });
+
+        maskCanvas.addEventListener('mousemove', (e) => {
+            if (isDrawing) draw(e);
+        });
+
+        maskCanvas.addEventListener('mouseup', () => {
+            isDrawing = false;
+        });
+
+        maskCanvas.addEventListener('mouseleave', () => {
+            isDrawing = false;
+        });
+
+        function draw(e) {
+            const rect = maskCanvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            maskCtx.fillRect(x, y, 32, 32); // Draw a 32x32 square
+        }
+
+        // Clear the mask with confirmation
+        function clearMask() {
+            const confirmClear = confirm("Are you sure you want to clear the mask?");
+            if (confirmClear) {
+                maskCtx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+            }
+        }
+
+        // Save the mask and load the next image pair
+        async function saveMask() {
+            const confirmSave = confirm("Are you sure you want to save and proceed to the next image?");
+            if (!confirmSave) return;
+
+            // Convert the mask to a binary mask
+            const imageData = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
+            const binaryData = imageData.data;
+            for (let i = 0; i < binaryData.length; i += 4) {
+                const grayscale = binaryData[i] > 0 ? 255 : 0; // Use red channel
+                binaryData[i] = grayscale;     // Red
+                binaryData[i + 1] = grayscale; // Green
+                binaryData[i + 2] = grayscale; // Blue
+                binaryData[i + 3] = 255;       // Alpha
+            }
+            maskCtx.putImageData(imageData, 0, 0);
+
+            const maskData = maskCanvas.toDataURL();
+            const blob = await (await fetch(maskData)).blob();
+            const formData = new FormData();
+            formData.append('mask', blob, 'mask.png');
+
+            const response = await fetch(`/save-mask/${currentPaths.original}`, {
+                method: 'POST',
+                body: formData
+            });
+
+            const nextPair = await response.json();
+            if (nextPair.status === "finished") {
+                alert("All images processed!");
+                return;
+            }
+            loadNextPair();
+        }
+
+        // Skip the current image and load the next one
+        async function skipImage() {
+            const confirmSkip = confirm("Are you sure you want to skip this image?");
+            if (confirmSkip) {
+                loadNextPair();
+            }
+        }
+
+        // Bind "T" key to toggle images
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 't' || e.key === 'T') {
+                toggleImage();
+            }
+        });
+
+        // Initialize
+        loadNextPair();
+    </script>
+</body>
+</html>
