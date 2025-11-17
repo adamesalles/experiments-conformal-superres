@@ -1,6 +1,6 @@
 # Image Super-Resolution with Guarantees via Conformalized Generative Models
 
-This repository contains the code for the NeurIPS 2025 paper "Image Super-Resolution with Guarantees via Conformalized Generative Models" by Eduardo Adame, Daniel Csillag, and Guilherme Tegoni Goedert.
+This repository contains the code for the NeurIPS 2025 paper "Image Super-Resolution with Guarantees via Conformalized Generative Models" by [Eduardo Adame](https://eadame.ovh), [Daniel Csillag](https://dccsillag.xyz), and [Guilherme Tegoni Goedert](https://gtgoedert.com).
 
 **Paper Links:**
 - [arXiv](https://arxiv.org/pdf/2502.09664)
@@ -178,9 +178,3 @@ If you use this code in your research, please cite:
 ## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Authors
-
-- [Eduardo Adame](https://eadame.ovh) (eduardo.salles@fgv.br)
-- [Daniel Csillag](https://dccsillag.xyz) (daniel.csillag@fgv.br)
-- [Guilherme Tegoni Goedert](https://gtgoedert.com) (guilherme.goedert@fgv.br)
